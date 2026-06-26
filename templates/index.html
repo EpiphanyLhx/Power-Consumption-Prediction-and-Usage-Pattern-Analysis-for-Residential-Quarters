@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>居民小区日用电量预测与用电模式分析</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+
+    <!-- ========== Header ========== -->
+    <header class="header">
+        <div class="container">
+            <div class="header-icon">⚡</div>
+            <h1>居民小区日用电量预测与用电模式分析</h1>
+            <p class="header-subtitle">上传数据集，一键完成数据预处理、模型训练、小区对比与季节分析</p>
+        </div>
+    </header>
+
+    <!-- ========== Main Container ========== -->
+    <main class="container">
+
+        <!-- ===== 上传区域 ===== -->
+        <section class="card upload-section" id="uploadSection">
+            <div class="card-header">
+                <span class="step-badge">1</span>
+                <h2>上传数据集</h2>
+            </div>
+            <div class="card-body">
+                <div class="upload-area" id="dropZone">
+                    <div class="upload-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </div>
+                    <p class="upload-text">拖拽文件到此处或 <span class="upload-link">点击上传</span></p>
+                    <p class="upload-hint">支持 .xlsx / .xls / .csv 格式</p>
+                    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+                    <div class="format-hint">
+                        <p>数据需包含以下列（列名含关键词即可自动识别）：</p>
+                        <code>日期 · 小区编号 · 日类型 · 日用电量(kWh) · 温度 · 降雨量 · 湿度</code>
+                    </div>
+                </div>
+                <div class="file-info" id="fileInfo" style="display:none;">
+                    <span class="file-name" id="fileName"></span>
+                    <button class="btn btn-sm btn-outline" id="clearFile">移除</button>
+                </div>
+                <button class="btn btn-primary btn-analyze" id="analyzeBtn" disabled>
+                    <span class="btn-icon">&#9654;</span> 开始分析
+                </button>
+            </div>
+        </section>
+
+        <!-- ===== 加载动画 ===== -->
+        <div class="loading-overlay" id="loadingOverlay" style="display:none;">
+            <div class="loading-spinner"></div>
+            <p class="loading-text" id="loadingText">正在分析数据...</p>
+        </div>
+
+        <!-- ===== 错误提示 ===== -->
+        <div class="card error-card" id="errorCard" style="display:none;">
+            <div class="card-body error-body">
+                <span class="error-icon">&#9888;</span>
+                <span id="errorMessage"></span>
+                <button class="btn btn-sm btn-outline error-close" id="errorClose">&times;</button>
+            </div>
+        </div>
+
+        <!-- ===== 结果区域 ===== -->
+        <div id="resultsContainer" style="display:none;">
+
+            <!-- 数据概览 -->
+            <section class="card result-card">
+                <div class="card-header">
+                    <span class="step-badge done">&#10003;</span>
+                    <h2>数据概览</h2>
+                </div>
+                <div class="card-body">
+                    <div class="overview-grid" id="overviewGrid"></div>
+                </div>
+            </section>
+
+            <!-- 缺失值处理 -->
+            <section class="card result-card" id="missingCard" style="display:none;">
+                <div class="card-header"><h3>缺失值处理</h3></div>
+                <div class="card-body" id="missingBody"></div>
+            </section>
+
+            <!-- 相关性分析 -->
+            <section class="card result-card">
+                <div class="card-header"><h3>特征与标签相关性分析</h3></div>
+                <div class="card-body">
+                    <div class="chart-container" id="heatmapChart"></div>
+                    <div class="corr-table-wrapper">
+                        <table class="corr-table" id="corrTable">
+                            <thead><tr><th>特征</th><th>相关系数</th><th>相关程度</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 模型对比 -->
+            <section class="card result-card">
+                <div class="card-header"><h3>模型评估对比</h3></div>
+                <div class="card-body">
+                    <div class="model-summary" id="bestModelBadge"></div>
+                    <div class="chart-container chart-half" id="modelBarChart"></div>
+                    <div class="table-wrapper">
+                        <table class="data-table">
+                            <thead><tr><th>模型</th><th>MAE (kWh)</th><th>RMSE (kWh)</th></tr></thead>
+                            <tbody id="modelTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 小区对比 -->
+            <section class="card result-card">
+                <div class="card-header"><h3>小区用电差异分析</h3></div>
+                <div class="card-body">
+                    <div class="table-wrapper">
+                        <table class="data-table">
+                            <thead><tr><th>小区</th><th>MAE (kWh)</th><th>实际日均用电量 (kWh)</th><th>预测日均用电量 (kWh)</th><th>样本数</th></tr></thead>
+                            <tbody id="communityTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="insight-box" id="communityInsight"></div>
+                </div>
+            </section>
+
+            <!-- 季节分析 -->
+            <section class="card result-card">
+                <div class="card-header"><h3>季节用电特征分析</h3></div>
+                <div class="card-body">
+                    <div class="chart-container" id="seasonBarChart"></div>
+                    <div class="insights-grid" id="seasonInsights"></div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ========== Footer ========== -->
+    <footer class="footer">
+        <div class="container">
+            <p>居民小区日用电量预测与用电模式分析系统 &copy; 2026</p>
+        </div>
+    </footer>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
